@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Castle Siege</title>
+    <meta
+      name="description"
+      content="A classroom review game. Award points to two teams and watch each castle defend against the opposing army."
+    />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Classroom review</p>
+          <h1>Castle Siege</h1>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="ghost" id="fullscreen-btn">Full screen</button>
+          <button type="button" class="ghost" id="reset-btn">New game</button>
+        </div>
+      </header>
+
+      <section class="scoreboard" aria-label="Team scores">
+        <article class="team-card team-crimson" data-team="crimson">
+          <label class="name-label">
+            <span class="sr-only">Crimson team name</span>
+            <input
+              class="team-name"
+              id="crimson-name"
+              maxlength="20"
+              spellcheck="false"
+              autocomplete="off"
+            />
+          </label>
+          <div class="score-row">
+            <button type="button" class="score-btn minus" data-team="crimson" data-delta="-1" aria-label="Remove a point from the crimson team">
+              −
+            </button>
+            <p class="score" id="crimson-score" aria-live="polite">0</p>
+            <button type="button" class="score-btn plus" data-team="crimson" data-delta="1" aria-label="Add a point to the crimson team">
+              +
+            </button>
+          </div>
+          <p class="defense-status" id="crimson-status">Walls failing</p>
+        </article>
+
+        <p class="versus" aria-hidden="true">vs</p>
+
+        <article class="team-card team-azure" data-team="azure">
+          <label class="name-label">
+            <span class="sr-only">Azure team name</span>
+            <input
+              class="team-name"
+              id="azure-name"
+              maxlength="20"
+              spellcheck="false"
+              autocomplete="off"
+            />
+          </label>
+          <div class="score-row">
+            <button type="button" class="score-btn minus" data-team="azure" data-delta="-1" aria-label="Remove a point from the azure team">
+              −
+            </button>
+            <p class="score" id="azure-score" aria-live="polite">0</p>
+            <button type="button" class="score-btn plus" data-team="azure" data-delta="1" aria-label="Add a point to the azure team">
+              +
+            </button>
+          </div>
+          <p class="defense-status" id="azure-status">Walls failing</p>
+        </article>
+      </section>
+
+      <main class="battlefield">
+        <figure class="siege" id="crimson-siege" data-side="left">
+          <figcaption class="siege-caption" id="crimson-caption">Azure Keep army is attacking</figcaption>
+        </figure>
+        <figure class="siege" id="azure-siege" data-side="right">
+          <figcaption class="siege-caption" id="azure-caption">Crimson Keep army is attacking</figcaption>
+        </figure>
+      </main>
+
+      <p class="hint">
+        Ask a question, then tap <strong>+</strong> for the team that answers. Each point makes that team’s castle defend more strongly.
+      </p>
+    </div>
+
+    <dialog id="reset-dialog" aria-labelledby="reset-title">
+      <form method="dialog">
+        <h2 id="reset-title">Start a new game?</h2>
+        <p>Both teams go back to 0 points. Team names stay the same.</p>
+        <div class="dialog-actions">
+          <button type="submit" class="ghost" value="cancel">Keep scores</button>
+          <button type="submit" class="danger" value="confirm">Reset scores</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="game.js"></script>
+  </body>
+</html>
