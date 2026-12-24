@@ -1,4 +1,6 @@
-const STORAGE_KEY = "castle-siege-v1";
+const STORAGE_KEY = "castle-siege-v2";
+const START_SCORE = 10;
+const TICK_MS = 30000;
 
 const TEAMS = {
   crimson: {
@@ -24,8 +26,11 @@ const STATUS_COPY = [
 ];
 
 const defaultState = () => ({
-  crimson: { name: TEAMS.crimson.defaultName, score: 0 },
-  azure: { name: TEAMS.azure.defaultName, score: 0 },
+  crimson: { name: TEAMS.crimson.defaultName, score: START_SCORE },
+  azure: { name: TEAMS.azure.defaultName, score: START_SCORE },
+  paused: false,
+  remainingMs: TICK_MS,
+  outcome: null,
 });
 
 let state = loadState();
@@ -45,22 +50,47 @@ const els = {
   resetBtn: document.getElementById("reset-btn"),
   resetDialog: document.getElementById("reset-dialog"),
   fullscreenBtn: document.getElementById("fullscreen-btn"),
+  clockLabel: document.getElementById("clock-label"),
+  clockValue: document.getElementById("clock-value"),
+  pauseBtn: document.getElementById("pause-btn"),
+  result: document.getElementById("result"),
 };
+
+let deadline = null;
+let clockTimer = null;
 
 els.crimsonSiege.insertAdjacentHTML("beforeend", buildSiegeSvg("left", "crimson"));
 els.azureSiege.insertAdjacentHTML("beforeend", buildSiegeSvg("right", "azure"));
 
 bindUi();
 render();
+startClock();
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
+    const crimson = sanitizeTeam(parsed.crimson, "crimson");
+    const azure = sanitizeTeam(parsed.azure, "azure");
+    const outcome = parsed.outcome === "crimson" || parsed.outcome === "azure" || parsed.outcome === "draw"
+      ? parsed.outcome
+      : crimson.score === 0 && azure.score === 0
+        ? "draw"
+        : crimson.score === 0
+          ? "crimson"
+          : azure.score === 0
+            ? "azure"
+            : null;
+    const remainingMs = Number.isFinite(parsed.remainingMs)
+      ? Math.min(TICK_MS, Math.max(0, parsed.remainingMs))
+      : TICK_MS;
     return {
-      crimson: sanitizeTeam(parsed.crimson, "crimson"),
-      azure: sanitizeTeam(parsed.azure, "azure"),
+      crimson,
+      azure,
+      paused: Boolean(parsed.paused) || outcome !== null,
+      remainingMs,
+      outcome,
     };
   } catch {
     return defaultState();
@@ -70,7 +100,7 @@ function loadState() {
 function sanitizeTeam(team, key) {
   const fallback = defaultState()[key];
   const name = typeof team?.name === "string" ? team.name.trim().slice(0, 20) : "";
-  const score = Number.isFinite(team?.score) ? Math.max(0, Math.floor(team.score)) : 0;
+  const score = Number.isFinite(team?.score) ? Math.max(0, Math.floor(team.score)) : START_SCORE;
   return { name: name || fallback.name, score };
 }
 
@@ -93,11 +123,15 @@ function bindUi() {
   els.resetBtn.addEventListener("click", () => els.resetDialog.showModal());
   els.resetDialog.addEventListener("close", () => {
     if (els.resetDialog.returnValue === "confirm") {
-      state.crimson.score = 0;
-      state.azure.score = 0;
-      saveState();
-      render();
+      resetGame();
     }
+  });
+
+  els.pauseBtn.addEventListener("click", togglePause);
+
+  window.addEventListener("pagehide", () => {
+    if (!state.paused && !state.outcome) captureRemaining();
+    saveState();
   });
 
   els.fullscreenBtn.addEventListener("click", toggleFullscreen);
@@ -120,11 +154,119 @@ function commitName(team) {
 }
 
 function changeScore(team, delta) {
+  if (state.outcome) return;
   const next = Math.max(0, state[team].score + delta);
   if (next === state[team].score) return;
   state[team].score = next;
+  settleOutcome();
   saveState();
   render({ flashTeam: team, flash: delta > 0 ? "boost" : "hit" });
+}
+
+function resetGame() {
+  const names = { crimson: state.crimson.name, azure: state.azure.name };
+  state = defaultState();
+  state.crimson.name = names.crimson;
+  state.azure.name = names.azure;
+  saveState();
+  render();
+  startClock();
+}
+
+function togglePause() {
+  if (state.outcome) return;
+  if (state.paused) {
+    state.paused = false;
+    startClock();
+  } else {
+    captureRemaining();
+    state.paused = true;
+    stopClock();
+  }
+  saveState();
+  render();
+}
+
+function startClock() {
+  stopClock();
+  if (state.paused || state.outcome) {
+    deadline = null;
+    updateClock();
+    return;
+  }
+  deadline = Date.now() + state.remainingMs;
+  clockTimer = window.setInterval(onClockTick, 200);
+  updateClock();
+}
+
+function stopClock() {
+  if (clockTimer !== null) {
+    window.clearInterval(clockTimer);
+    clockTimer = null;
+  }
+}
+
+function captureRemaining() {
+  if (deadline !== null) {
+    state.remainingMs = Math.max(0, deadline - Date.now());
+  }
+}
+
+function onClockTick() {
+  if (state.paused || state.outcome || deadline === null) return;
+  const left = deadline - Date.now();
+  if (left > 0) {
+    state.remainingMs = left;
+    updateClock();
+    return;
+  }
+  state.crimson.score = Math.max(0, state.crimson.score - 1);
+  state.azure.score = Math.max(0, state.azure.score - 1);
+  state.remainingMs = TICK_MS;
+  settleOutcome();
+  saveState();
+  render({ flashTeam: "both", flash: "hit" });
+  if (!state.outcome) {
+    deadline = Date.now() + TICK_MS;
+  } else {
+    stopClock();
+    deadline = null;
+  }
+}
+
+function settleOutcome() {
+  const crimsonDown = state.crimson.score === 0;
+  const azureDown = state.azure.score === 0;
+  if (crimsonDown && azureDown) state.outcome = "draw";
+  else if (crimsonDown) state.outcome = "crimson";
+  else if (azureDown) state.outcome = "azure";
+  else state.outcome = null;
+  if (state.outcome) {
+    state.paused = true;
+    stopClock();
+    deadline = null;
+  }
+}
+
+function updateClock() {
+  if (state.outcome) {
+    els.clockLabel.textContent = "Siege over";
+    els.clockValue.textContent = "0:00";
+    els.pauseBtn.hidden = true;
+    return;
+  }
+  els.pauseBtn.hidden = false;
+  els.pauseBtn.textContent = state.paused ? "Resume" : "Pause";
+  els.clockLabel.textContent = state.paused ? "Siege paused" : "Both teams lose a point in";
+  const seconds = Math.ceil((state.paused || deadline === null ? state.remainingMs : Math.max(0, deadline - Date.now())) / 1000);
+  els.clockValue.textContent = `0:${String(seconds).padStart(2, "0")}`;
+}
+
+function resultText() {
+  if (state.outcome === "draw") return "Both castles have fallen.";
+  if (state.outcome === "crimson") return `${state.azure.name} wins. ${state.crimson.name} has fallen.`;
+  if (state.outcome === "azure") return `${state.crimson.name} wins. ${state.azure.name} has fallen.`;
+  return "";
 }
 
 function render(effect) {
@@ -132,21 +274,34 @@ function render(effect) {
   els.azureName.value = state.azure.name;
   els.crimsonScore.textContent = String(state.crimson.score);
   els.azureScore.textContent = String(state.azure.score);
-  els.crimsonStatus.textContent = statusFor(state.crimson.score);
-  els.azureStatus.textContent = statusFor(state.azure.score);
+  els.crimsonStatus.textContent = state.crimson.score === 0 ? "Castle fallen" : statusFor(state.crimson.score);
+  els.azureStatus.textContent = state.azure.score === 0 ? "Castle fallen" : statusFor(state.azure.score);
 
-  document.querySelectorAll('.score-btn[data-delta="-1"]').forEach((button) => {
-    button.disabled = state[button.dataset.team].score === 0;
+  document.querySelectorAll(".score-btn").forEach((button) => {
+    const team = button.dataset.team;
+    const removing = button.dataset.delta === "-1";
+    button.disabled = Boolean(state.outcome) || (removing && state[team].score === 0);
   });
+
+  els.result.hidden = !state.outcome;
+  els.result.textContent = resultText();
+  updateClock();
 
   updateSiege(els.crimsonSiege, "crimson", state.crimson.score, state.azure);
   updateSiege(els.azureSiege, "azure", state.azure.score, state.crimson);
 
+  els.crimsonSiege.classList.toggle("is-fallen", state.crimson.score === 0);
+  els.azureSiege.classList.toggle("is-fallen", state.azure.score === 0);
+
   if (effect?.flashTeam) {
-    const siege = effect.flashTeam === "crimson" ? els.crimsonSiege : els.azureSiege;
-    siege.classList.remove("is-hit", "is-boost");
-    void siege.offsetWidth;
-    siege.classList.add(effect.flash === "boost" ? "is-boost" : "is-hit");
+    const sieges = effect.flashTeam === "both"
+      ? [els.crimsonSiege, els.azureSiege]
+      : [effect.flashTeam === "crimson" ? els.crimsonSiege : els.azureSiege];
+    sieges.forEach((siege) => {
+      siege.classList.remove("is-hit", "is-boost");
+      void siege.offsetWidth;
+      siege.classList.add(effect.flash === "boost" ? "is-boost" : "is-hit");
+    });
   }
 }
 
@@ -156,7 +311,7 @@ function updateSiegeLabels() {
 }
 
 function updateSiege(root, defenderKey, points, attacker) {
-  const weakness = 1 / (1 + points * 0.32);
+  const weakness = weaknessFor(points);
   const side = root.dataset.side;
   const army = root.querySelector(".army");
   const near = side === "left" ? 238 : 348;
@@ -221,6 +376,11 @@ function moveArmy(army, targetX) {
   requestAnimationFrame(step);
 }
 
+function weaknessFor(points) {
+  const held = Math.min(Math.max(points, 0), 12);
+  return Math.max(0.08, 1 - held / 12);
+}
+
 function defenseBand(points) {
   if (points <= 0) return "0";
   if (points <= 2) return "1";
@@ -274,7 +434,10 @@ function buildSiegeSvg(side, defenderKey) {
 
       <g class="castle-body" transform="translate(${castleX} 8) scale(1.12)">
         <ellipse class="shield-glow" cx="98" cy="250" rx="118" ry="92" fill="${defender.color}" opacity="0.2"/>
-        ${castleMarkup(defender, side)}
+        <g class="standing-castle">
+          ${castleMarkup(defender, side)}
+        </g>
+        ${rubbleMarkup()}
         <text class="point-readout" x="98" y="362" text-anchor="middle" font-family="Nunito, sans-serif" font-size="14" font-weight="800" fill="#241910"></text>
       </g>
 
@@ -284,6 +447,19 @@ function buildSiegeSvg(side, defenderKey) {
         </g>
       </g>
     </svg>
+  `;
+}
+
+function rubbleMarkup() {
+  return `
+    <g class="rubble" opacity="0">
+      <rect x="34" y="292" width="30" height="16" rx="2" fill="#d9cbb3" stroke="#2b2118" stroke-width="2" transform="rotate(-22 49 300)"/>
+      <rect x="70" y="308" width="38" height="15" rx="2" fill="#cfc1a8" stroke="#2b2118" stroke-width="2" transform="rotate(14 89 315)"/>
+      <rect x="112" y="286" width="28" height="18" rx="2" fill="#e7dcc8" stroke="#2b2118" stroke-width="2" transform="rotate(-10 126 295)"/>
+      <rect x="92" y="248" width="16" height="46" rx="2" fill="#e4d7c0" stroke="#2b2118" stroke-width="2" transform="rotate(68 100 271)"/>
+      <path d="M52 214 L40 318" stroke="#6a5340" stroke-width="3"/>
+      <path d="M146 206 L158 322" stroke="#6a5340" stroke-width="3"/>
+    </g>
   `;
 }
 

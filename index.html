@@ -46,7 +46,7 @@
             <button type="button" class="score-btn minus" data-team="crimson" data-delta="-1" aria-label="Remove a point from the crimson team">
               −
             </button>
-            <p class="score" id="crimson-score" aria-live="polite">0</p>
+            <p class="score" id="crimson-score" aria-live="polite">10</p>
             <button type="button" class="score-btn plus" data-team="crimson" data-delta="1" aria-label="Add a point to the crimson team">
               +
             </button>
@@ -71,7 +71,7 @@
             <button type="button" class="score-btn minus" data-team="azure" data-delta="-1" aria-label="Remove a point from the azure team">
               −
             </button>
-            <p class="score" id="azure-score" aria-live="polite">0</p>
+            <p class="score" id="azure-score" aria-live="polite">10</p>
             <button type="button" class="score-btn plus" data-team="azure" data-delta="1" aria-label="Add a point to the azure team">
               +
             </button>
@@ -79,6 +79,14 @@
           <p class="defense-status" id="azure-status">Walls failing</p>
         </article>
       </section>
+
+      <section class="siege-clock" aria-live="polite">
+        <p class="clock-label" id="clock-label">Both teams lose a point in</p>
+        <p class="clock-value" id="clock-value">0:30</p>
+        <button type="button" class="ghost" id="pause-btn">Pause</button>
+      </section>
+
+      <p class="result" id="result" hidden></p>
 
       <main class="battlefield">
         <figure class="siege" id="crimson-siege" data-side="left">
@@ -90,14 +98,14 @@
       </main>
 
       <p class="hint">
-        Ask a question, then tap <strong>+</strong> for the team that answers. Each point makes that team’s castle defend more strongly.
+        Ask a question, then tap <strong>+</strong> for the team that answers. Every 30 seconds both teams lose a point, and a castle falls at 0.
       </p>
     </div>
 
     <dialog id="reset-dialog" aria-labelledby="reset-title">
       <form method="dialog">
         <h2 id="reset-title">Start a new game?</h2>
-        <p>Both teams go back to 0 points. Team names stay the same.</p>
+        <p>Both teams go back to 10 points. Team names stay the same.</p>
         <div class="dialog-actions">
           <button type="submit" class="ghost" value="cancel">Keep scores</button>
           <button type="submit" class="danger" value="confirm">Reset scores</button>
